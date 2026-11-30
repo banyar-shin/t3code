@@ -8,6 +8,8 @@
     ".": {
       // Keep vendored reference repositories outside the root project.
       "project": ["*.{js,mjs,cjs,ts,mts,cts}", ".github/**/*.cjs"],
+      // Vite+ loads this lint plugin by string from vite.config.ts.
+      "ignoreDependencies": ["@shadcn/lint"],
       "entry": [
         // CodeRabbit loads its configuration by filename.
         ".coderabbit.config.ts",
@@ -63,6 +65,9 @@
         "scripts/update-test-shard-weights.ts",
         "scripts/verify-background-live.ts",
         "src/provider/testFixtures/*.mjs",
+        // Vite+ test setup files, loaded by path from vite.config.ts.
+        "src/testUtils/gitConfig.setup.ts",
+        "src/testUtils/managedServiceEnv.setup.ts",
         // graphqlgen reads its config.
         "graphql.config.ts",
       ],
@@ -105,7 +110,15 @@
     "apps/web": {
       // Worktree setup (scripts/setup-worktree.ts) runs this directly, and evidence
       // fixtures run under node.
-      "entry": ["src/epubPreviewMain.tsx!", "scripts/warm-dep-cache.ts", "test/fixtures/**/*.mjs"],
+      "entry": [
+        "src/epubPreviewMain.tsx!",
+        "scripts/warm-dep-cache.ts",
+        "test/fixtures/**/*.mjs",
+        // Browser tests load this by path from vite.config.ts.
+        "test/browserSetup.ts",
+      ],
+      // The desktop bundle externalizes Clerk and loads it by string from vite.config.ts.
+      "ignoreDependencies": ["@clerk/clerk-js"],
       // UI component modules are copied and adapted as cohesive sets. Keep their
       // named subcomponents even before they have callers; the file audit still
       // reports an entire component module when nothing imports it.
@@ -130,6 +143,8 @@
         "@expo-google-fonts/dm-sans",
         "@t3tools/mobile-review-diff-native",
         "@t3tools/mobile-terminal-native",
+        // Vitest's jsdom environment is selected by string in vite.config.ts.
+        "jsdom",
       ],
     },
     "apps/mobile/modules/t3-highlights": {

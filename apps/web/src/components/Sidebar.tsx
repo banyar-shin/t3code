@@ -27,7 +27,7 @@ import {
   type DragStartEvent,
   type Modifier,
 } from "@dnd-kit/core";
-import { SortableContext, verticalListSortingStrategy } from "@dnd-kit/sortable";
+import { SortableContext } from "@dnd-kit/sortable";
 import { restrictToFirstScrollableAncestor, restrictToVerticalAxis } from "@dnd-kit/modifiers";
 import {
   canSnooze,
@@ -568,11 +568,21 @@ function useSidebarThreads(input: {
     const pinnedMemberKeys = new Set(
       memberKeys.filter((key) => visibleThreadByKey.get(key)?.pinnedAt != null),
     );
+    const workingMemberKeys = new Set(
+      memberKeys.filter((key) => {
+        const thread = visibleThreadByKey.get(key);
+        return (
+          thread !== undefined &&
+          (sectionByVisibleKey.get(key) === "working" || isThreadWorking(thread))
+        );
+      }),
+    );
     const display = customFolderDisplayKeys(
       memberKeys,
       folder.collapsed,
       routeRowThreadKey,
       pinnedMemberKeys,
+      workingMemberKeys,
     );
     return {
       folder,
@@ -1910,10 +1920,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   };
 
   // Folder rows only drag out to the composer; folders own their order, so nothing drops in the list.
-  const isContextDrag =
-    projectFolders !== null ||
-    dragState?.contextDrag === true ||
-    dragState?.activeSection === "working";
+  const isContextDrag = projectFolders !== null || dragState?.contextDrag === true;
   const dragTargetSection = isContextDrag ? null : (dragState?.targetSection ?? null);
   const finishThreadDrag = (started: boolean) => {
     dragSensorRef.current = null;
@@ -3988,44 +3995,31 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                     ];
                     const folderNodes: ReactNode[] = [];
                     if (customFolderViews.length > 0) {
-                      folderNodes.push(
-                        <SortableContext
-                          key="sidebar-custom-folders"
-                          items={customFolderViews.flatMap((folder) => [
-                            customFolderRowId(folder.folder.id),
-                            ...folder.threads.map((thread) =>
-                              scopedThreadKey(scopeThreadRef(thread.environmentId, thread.id)),
-                            ),
-                          ])}
-                          strategy={verticalListSortingStrategy}
-                        >
-                          {customFolderViews.map((folder) => {
-                            const rowId = customFolderRowId(folder.folder.id);
-                            const threadRows: ReactNode[] = [];
-                            for (const thread of folder.threads) {
-                              const section = folder.sectionByThreadKey.get(threadShellKey(thread));
-                              if (section === undefined) continue;
-                              threadRows.push(renderThreadRow(thread, section, rowId));
+                      for (const folder of customFolderViews) {
+                        const rowId = customFolderRowId(folder.folder.id);
+                        const threadRows: ReactNode[] = [];
+                        for (const thread of folder.threads) {
+                          const section = folder.sectionByThreadKey.get(threadShellKey(thread));
+                          if (section === undefined) continue;
+                          threadRows.push(renderThreadRow(thread, section, rowId));
+                        }
+                        folderNodes.push(
+                          <SidebarCustomFolderHeader
+                            key={`custom-folder:${folder.folder.id}`}
+                            folder={folder.folder}
+                            collapsed={folder.collapsed}
+                            hiddenThreads={folder.hiddenThreads}
+                            onToggle={(folderId) =>
+                              useUiStateStore
+                                .getState()
+                                .setCustomFolderCollapsed(folderId, !folder.collapsed)
                             }
-                            return (
-                              <SidebarCustomFolderHeader
-                                key={`custom-folder:${folder.folder.id}`}
-                                folder={folder.folder}
-                                collapsed={folder.collapsed}
-                                hiddenThreads={folder.hiddenThreads}
-                                onToggle={(folderId) =>
-                                  useUiStateStore
-                                    .getState()
-                                    .setCustomFolderCollapsed(folderId, !folder.collapsed)
-                                }
-                                onContextMenu={handleCustomFolderContextMenu}
-                              >
-                                {threadRows.length > 0 ? threadRows : undefined}
-                              </SidebarCustomFolderHeader>
-                            );
-                          })}
-                        </SortableContext>,
-                      );
+                            onContextMenu={handleCustomFolderContextMenu}
+                          >
+                            {threadRows.length > 0 ? threadRows : undefined}
+                          </SidebarCustomFolderHeader>,
+                        );
+                      }
                     }
                     const workingShelfNodes: ReactNode[] = [];
                     const inboxNodes: ReactNode[] = [];

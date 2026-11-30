@@ -257,19 +257,26 @@ export function customFolderDisplayKeys(
   collapsed: boolean,
   routeThreadKey: string | null,
   pinnedKeys: ReadonlySet<string>,
+  workingKeys: ReadonlySet<string> = new Set(),
 ): { readonly visibleKeys: readonly string[]; readonly hiddenKeys: readonly string[] } {
-  if (!collapsed) {
-    const pinnedVisible: string[] = [];
-    const otherVisible: string[] = [];
-    for (const key of memberKeys) {
-      if (pinnedKeys.has(key)) pinnedVisible.push(key);
-      else otherVisible.push(key);
-    }
-    return { visibleKeys: [...pinnedVisible, ...otherVisible], hiddenKeys: [] };
+  const workingVisible: string[] = [];
+  const pinnedVisible: string[] = [];
+  const otherVisible: string[] = [];
+  for (const key of memberKeys) {
+    if (workingKeys.has(key)) workingVisible.push(key);
+    else if (pinnedKeys.has(key)) pinnedVisible.push(key);
+    else otherVisible.push(key);
   }
-  const visibleKeys: string[] = [];
+  if (!collapsed) {
+    return {
+      visibleKeys: [...workingVisible, ...pinnedVisible, ...otherVisible],
+      hiddenKeys: [],
+    };
+  }
+  const visibleKeys = [...workingVisible];
   const hiddenKeys: string[] = [];
   for (const key of memberKeys) {
+    if (workingKeys.has(key)) continue;
     if (pinnedKeys.has(key) || key === routeThreadKey) visibleKeys.push(key);
     else hiddenKeys.push(key);
   }

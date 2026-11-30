@@ -262,6 +262,22 @@ describe("sidebar drag projection", () => {
     expect(
       [...overFolder.values()].every((transform) => transform.y === 0 && transform.scaleY === 1),
     ).toBe(true);
+    const folderReorder = preview(
+      {
+        ...input,
+        items: [
+          { kind: "custom-folder", folderId: "cf_one" },
+          { kind: "custom-folder-thread", key: "filed", folderId: "cf_one" },
+          { kind: "custom-folder", folderId: "cf_two" },
+          ...inbox,
+        ],
+      },
+      "custom-folder:cf_one",
+      "custom-folder:cf_two",
+    );
+    expect(folderReorder.get("custom-folder:cf_two")?.y).toBe(-33);
+    expect(folderReorder.get("filed")).toEqual(stationary);
+    expect(folderReorder.get("a1")).toEqual(stationary);
   });
 
   it.each([

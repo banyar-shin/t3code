@@ -210,5 +210,22 @@ describe("custom sidebar folders", () => {
       visibleKeys: ["env:b", "env:a"],
       hiddenKeys: [],
     });
+    const working = new Set(["env:c", "env:a"]);
+    expect(customFolderDisplayKeys(members, true, "env:b", pinned, working)).toEqual({
+      visibleKeys: ["env:a", "env:c", "env:b"],
+      hiddenKeys: ["env:d"],
+    });
+    expect(customFolderDisplayKeys(members, true, null, pinned, new Set(["env:d"]))).toEqual({
+      visibleKeys: ["env:d", "env:a", "env:c"],
+      hiddenKeys: ["env:b"],
+    });
+    expect(customFolderDisplayKeys(members, true, null, pinned, working)).toEqual({
+      visibleKeys: ["env:a", "env:c"],
+      hiddenKeys: ["env:b", "env:d"],
+    });
+    expect(customFolderDisplayKeys(members, false, "env:b", pinned, working)).toEqual({
+      visibleKeys: ["env:a", "env:c", "env:b", "env:d"],
+      hiddenKeys: [],
+    });
   });
 });

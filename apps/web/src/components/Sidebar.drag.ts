@@ -133,6 +133,27 @@ function createFolderAwareSortingStrategy(
   return (args) => {
     const over = input.items[args.overIndex];
     const active = input.items[args.activeIndex];
+    if (active?.kind === "custom-folder") {
+      const activeRect = args.rects[args.activeIndex];
+      const item = input.items[args.index];
+      if (
+        over?.kind !== "custom-folder" ||
+        item?.kind !== "custom-folder" ||
+        args.index === args.activeIndex ||
+        activeRect === undefined
+      ) {
+        return stationary;
+      }
+      const shift = activeRect.height + 1;
+      const movingDown = args.activeIndex < args.overIndex;
+      if (movingDown && args.index > args.activeIndex && args.index <= args.overIndex) {
+        return { ...stationary, y: -shift };
+      }
+      if (!movingDown && args.index >= args.overIndex && args.index < args.activeIndex) {
+        return { ...stationary, y: shift };
+      }
+      return stationary;
+    }
     if (over === undefined || isCustomFolderDragItem(over) || active?.kind !== "thread") {
       return stationary;
     }
@@ -295,6 +316,8 @@ function createSectionSortingStrategy(input: {
   }
 
   return (args) => {
+    const activeItem = items[args.activeIndex];
+    if (activeItem?.kind === "thread" && activeItem.section === "working") return stationary;
     if (
       previous?.rects !== args.rects ||
       previous.activeIndex !== args.activeIndex ||

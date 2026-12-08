@@ -2246,6 +2246,40 @@ describe("source control tools", () => {
     }),
   );
 
+  it.effect("reads and reviews an explicit PR from a project without a default remote", () =>
+    Effect.gen(function* () {
+      const reviews: Array<PullRequestSubmitReviewInput> = [];
+      const harness = yield* makeHarness({
+        project: makeProject(null),
+        pullRequests: {
+          detail: () => Effect.succeed(detail),
+          activity: () => Effect.succeed(activity),
+          submitReview: (input) => Effect.sync(() => void reviews.push(input)),
+        },
+      });
+      const pr = yield* harness.call("pull_request_read", {
+        host: "github.com",
+        repository: "acme/web",
+        number: 42,
+      });
+      expect(pr).toMatchObject({ repository: "acme/web", number: 42, headSha: expect.any(String) });
+      yield* harness.call("pull_request_review", {
+        url: "https://github.com/acme/web/pull/42",
+        verdict: "approve",
+        expectedHeadSha: pr.headSha!,
+      });
+      expect(reviews).toMatchObject([
+        {
+          host: "github.com",
+          repository: "acme/web",
+          number: 42,
+          verdict: "approve",
+          expectedHeadSha: pr.headSha,
+        },
+      ]);
+    }),
+  );
+
   it.effect("updates labels, requests reviewers by login, and closes the PR", () =>
     Effect.gen(function* () {
       const calls: Array<unknown> = [];

@@ -43,13 +43,13 @@ export function sanitizeCustomFolders(value: unknown): readonly SidebarCustomFol
 
 export function nextCustomFolderName(folders: readonly SidebarCustomFolder[]): string {
   const names = new Set(folders.map((folder) => folder.name));
-  const base = m(msg("New folder"));
+  const base = m(msg`New folder`);
   if (!names.has(base)) return base;
   let index = 2;
-  let name = m(msg("New folder {index}", { index }));
+  let name = m(msg`New folder ${{ index }}`);
   while (names.has(name)) {
     index += 1;
-    name = m(msg("New folder {index}", { index }));
+    name = m(msg`New folder ${{ index }}`);
   }
   return name;
 }

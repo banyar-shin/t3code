@@ -17,10 +17,12 @@ import * as Option from "effect/Option";
 import { Atom } from "effect/reactivity";
 import * as Schema from "effect/Schema";
 import {
+  closestCenter,
   DndContext,
   useSensor,
   useSensors,
   type AutoScrollOptions,
+  type CollisionDetection,
   type DragEndEvent,
   type DragOverEvent,
   type DragStartEvent,
@@ -1193,6 +1195,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   const threadListRef = useRef<HTMLUListElement | null>(null);
   const searchResultsListRef = useRef<HTMLUListElement | null>(null);
   const sidebarContentRef = useRef<HTMLDivElement | null>(null);
+  // Absolute y the dragged row may not pass above. A folder row's parent is the folder, not the list.
   const dragLabelOffsetRef = useRef(0);
   const dragCarriedRef = useRef<{ height: number; contentHeight: number } | null>(null);
   const listMotionRef = useRef<ReturnType<typeof createSidebarListMotion> | null>(null);
@@ -2304,7 +2307,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     if (customFolderIdFromRowId(activeKey) !== null) {
       draggingCustomFolderRef.current = true;
       contextDragKeyRef.current = null;
-      dragLabelOffsetRef.current = 0;
+      dragLabelOffsetRef.current = threadListRef.current?.getBoundingClientRect().top ?? 0;
       listMotionRef.current?.suspend();
       return;
     }
@@ -2340,23 +2343,23 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       const topOf = (testId: string) =>
         list.querySelector<HTMLElement>(`[data-testid="${testId}"]`)?.getBoundingClientRect().top ??
         null;
-      dragLabelOffsetRef.current = sidebarDragCeilingOffset({
-        listTop: listRect.top,
-        scale,
-        workingTop: topOf("sidebar-working-header"),
-        folderTop: topOf("sidebar-custom-folder"),
-        pinnedTop: topOf("sidebar-pinned-header"),
-        labelHeight,
-      });
+      dragLabelOffsetRef.current =
+        listRect.top +
+        sidebarDragCeilingOffset({
+          listTop: listRect.top,
+          scale,
+          workingTop: topOf("sidebar-working-header"),
+          folderTop: topOf("sidebar-custom-folder"),
+          pinnedTop: topOf("sidebar-pinned-header"),
+          labelHeight,
+        });
     } else if (list && header) {
       const listRect = list.getBoundingClientRect();
       const scale = list.offsetWidth > 0 ? listRect.width / list.offsetWidth : 1;
       dragLabelOffsetRef.current =
-        header.getBoundingClientRect().top -
-        listRect.top +
-        (draggedGroup ? 0 : labelHeight * scale);
+        header.getBoundingClientRect().top + (draggedGroup ? 0 : labelHeight * scale);
     } else {
-      dragLabelOffsetRef.current = 0;
+      dragLabelOffsetRef.current = list?.getBoundingClientRect().top ?? 0;
     }
     const heading = draggedGroup
       ? list?.querySelector(`[data-sidebar-row="${CSS.escape(activeKey)}"]`)?.closest("li")
@@ -2730,10 +2733,20 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
             return planDrop(draggedKey, id) !== null;
           },
           {
-            items: sidebarListItems,
+            items: sortableItems,
             activationY: dragActivationY ?? null,
           },
         );
+  const sidebarCollisionDetection: CollisionDetection = (args) => {
+    if (customFolderIdFromRowId(String(args.active.id)) === null)
+      return dndCollisionDetection(args);
+    return closestCenter({
+      ...args,
+      droppableContainers: args.droppableContainers.filter(
+        (container) => customFolderIdFromRowId(String(container.id)) !== null,
+      ),
+    });
+  };
   const resetCustomFolderDragMotion = () => {
     listMotionRef.current?.suspend();
     listMotionRef.current?.update(false);
@@ -2745,13 +2758,14 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   };
   const handleThreadDragEnd = (event: DragEndEvent) => {
     const activeId = String(event.active.id);
+    const measuredOverId = event.collisions?.[0]?.id ?? event.over?.id;
     const draggedFolderId = customFolderIdFromRowId(activeId);
     if (draggedFolderId !== null) {
       const started = draggingCustomFolderRef.current;
       draggingCustomFolderRef.current = false;
       if (!started) return;
       const overFolderId =
-        event.over === null ? null : customFolderIdFromRowId(String(event.over.id));
+        measuredOverId === undefined ? null : customFolderIdFromRowId(String(measuredOverId));
       const beforeId =
         overFolderId === null
           ? undefined
@@ -2767,7 +2781,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       useUiStateStore.getState().reorderCustomFolders(draggedFolderId, beforeId);
       return;
     }
-    const earlyOverId = event.over === null ? null : String(event.over.id);
+    const earlyOverId = measuredOverId === undefined ? null : String(measuredOverId);
     if (earlyOverId !== null) {
       const placement = resolveCustomFolderThreadDrop(
         useUiStateStore.getState().customFolders,
@@ -2792,7 +2806,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       return;
     }
     // dnd-kit publishes `over` in an effect, one commit behind the measured collisions.
-    const overId = event.collisions?.[0]?.id ?? event.over?.id;
+    const overId = measuredOverId;
     const planned = overId === undefined ? null : planDrop(String(event.active.id), String(overId));
     if (planned === null) return;
     const { plan, target, thread: activeThread, group } = planned;
@@ -3984,7 +3998,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
             <DndContext
               sensors={dndSensors}
               autoScroll={isContextDrag ? false : SIDEBAR_AUTO_SCROLL}
-              collisionDetection={dndCollisionDetection}
+              collisionDetection={sidebarCollisionDetection}
               modifiers={dndModifiers}
               onDragStart={handleThreadDragStart}
               onDragOver={handleThreadDragOver}

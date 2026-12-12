@@ -74,11 +74,13 @@ function groupDragOver(
 }
 
 export function restrictBelowSidebarLabel(
-  { transform, containerNodeRect, draggingNodeRect }: Parameters<Modifier>[0],
-  offset: number,
+  { transform, draggingNodeRect }: Parameters<Modifier>[0],
+  ceilingTop: number,
 ) {
-  if (!containerNodeRect || !draggingNodeRect) return transform;
-  const minimumY = containerNodeRect.top + offset - draggingNodeRect.top;
+  if (!draggingNodeRect) return transform;
+  // The ceiling is a point on the list. A folder row's parent is the folder, so the
+  // container rect cannot stand in for the list.
+  const minimumY = ceilingTop - draggingNodeRect.top;
   return transform.y < minimumY ? { ...transform, y: minimumY } : transform;
 }
 
@@ -132,7 +134,15 @@ export function createSidebarCollisionDetection(
   const { items, activationY } = options;
   const dividerId = sidebarMarkerId("pinned-divider");
   const divider = items?.findIndex((item) => sidebarListItemId(item) === dividerId) ?? -1;
-  const shelf = items?.findIndex(isShelfHeader) ?? -1;
+  const workingAt =
+    items?.findIndex((item) => item.kind === "marker" && item.marker === "working-header") ?? -1;
+  const pinsAt =
+    items?.findIndex((item) => item.kind === "marker" && item.marker === "pinned-header") ?? -1;
+  // Working sits above Pins, so the inbox window ends at Snoozed or Settled.
+  const shelf =
+    items?.findIndex(
+      workingAt !== -1 && pinsAt !== -1 && workingAt < pinsAt ? isBottomShelfHeader : isShelfHeader,
+    ) ?? -1;
   const shelfId = items && shelf >= 0 ? sidebarListItemId(items[shelf]!) : null;
   let previousY = activationY;
   let previousTop: number | undefined;
@@ -157,6 +167,21 @@ export function createSidebarCollisionDetection(
       validity.set(id, known);
       return known;
     };
+    const closestId = closestCenter(args)[0]?.id;
+    const closestItem =
+      closestId === undefined
+        ? undefined
+        : items?.find((item) => sidebarListItemId(item) === closestId);
+    if (
+      closestId !== undefined &&
+      source?.kind !== "group" &&
+      closestItem &&
+      (closestItem.kind === "custom-folder" || closestItem.kind === "custom-folder-thread") &&
+      closestId !== active.id &&
+      valid(String(closestId))
+    ) {
+      return [{ id: closestId }];
+    }
     if (items && source?.kind === "group")
       return [{ id: groupDragOver(items, source, args, valid) }];
     if (items && pointer && boundary && source && divider >= 0) {
@@ -232,6 +257,31 @@ function createFolderAwareSortingStrategy(
       if (
         over?.kind !== "custom-folder" ||
         item?.kind !== "custom-folder" ||
+        args.index === args.activeIndex ||
+        activeRect === undefined
+      ) {
+        return stationary;
+      }
+      const shift = activeRect.height + 1;
+      const movingDown = args.activeIndex < args.overIndex;
+      if (movingDown && args.index > args.activeIndex && args.index <= args.overIndex) {
+        return { ...stationary, y: -shift };
+      }
+      if (!movingDown && args.index >= args.overIndex && args.index < args.activeIndex) {
+        return { ...stationary, y: shift };
+      }
+      return stationary;
+    }
+    if (active?.kind === "custom-folder-thread") {
+      const activeRect = args.rects[args.activeIndex];
+      const item = input.items[args.index];
+      const sameFolder =
+        (over?.kind === "custom-folder-thread" || over?.kind === "custom-folder") &&
+        over.folderId === active.folderId;
+      if (
+        !sameFolder ||
+        item?.kind !== "custom-folder-thread" ||
+        item.folderId !== active.folderId ||
         args.index === args.activeIndex ||
         activeRect === undefined
       ) {

@@ -257,6 +257,109 @@ describe("sidebar collision detection", () => {
       expect(at(317)).toBe("pinned");
     },
   );
+
+  it("drops onto a folder when that folder is closer than the active rows", () => {
+    const items: SidebarListItem[] = [
+      { kind: "custom-folder", folderId: "cf_one" },
+      { kind: "custom-folder-thread", key: "filed", folderId: "cf_one" },
+      pinnedHeader,
+      divider,
+      thread("a1", "active"),
+      thread("a2", "active"),
+      settledHeader,
+    ];
+    const { rects, activeIndex } = layout(items, "a1", "custom-folder:cf_one");
+    const folderRect = rects[0]!;
+    const detect = createSidebarCollisionDetection(() => true, { items });
+    const over = detect({
+      active: {
+        id: "a1",
+        data: { current: {} },
+        rect: { current: { initial: rects[activeIndex]!, translated: folderRect } },
+      },
+      collisionRect: folderRect,
+      droppableRects: new Map(items.map((item, index) => [sidebarListItemId(item), rects[index]!])),
+      droppableContainers: items.map((item, index) => ({
+        id: sidebarListItemId(item),
+        key: sidebarListItemId(item),
+        disabled: false,
+        data: { current: {} },
+        node: {
+          current:
+            item === divider
+              ? ({
+                  querySelector: () => ({
+                    getBoundingClientRect: () => ({
+                      top: 400,
+                      bottom: 416,
+                      left: 0,
+                      right: 260,
+                    }),
+                  }),
+                } as unknown as HTMLElement)
+              : item === settledHeader
+                ? ({ getBoundingClientRect: () => ({ top: 900 }) } as unknown as HTMLElement)
+                : null,
+        },
+        rect: { current: rects[index]! },
+      })),
+      pointerCoordinates: { x: 130, y: folderRect.top + folderRect.height / 2 },
+    });
+    expect(over[0]?.id).toBe("custom-folder:cf_one");
+  });
+
+  it("keeps an active reorder when Working sits above Pins", () => {
+    const items: SidebarListItem[] = [
+      marker("working-header"),
+      thread("w", "working"),
+      pinnedHeader,
+      thread("p", "pinned"),
+      divider,
+      thread("a1", "active"),
+      thread("a2", "active"),
+      settledHeader,
+    ];
+    const { rects, activeIndex } = layout(items, "a2", "a1");
+    const target = rects[items.findIndex((item) => sidebarListItemId(item) === "a1")]!;
+    const detect = createSidebarCollisionDetection((id) => id !== "w", { items });
+    const over = detect({
+      active: {
+        id: "a2",
+        data: { current: {} },
+        rect: { current: { initial: rects[activeIndex]!, translated: target } },
+      },
+      collisionRect: target,
+      droppableRects: new Map(items.map((item, index) => [sidebarListItemId(item), rects[index]!])),
+      droppableContainers: items.map((item, index) => ({
+        id: sidebarListItemId(item),
+        key: sidebarListItemId(item),
+        disabled: false,
+        data: { current: {} },
+        node: {
+          current:
+            item.kind === "marker" && item.marker === "working-header"
+              ? ({ getBoundingClientRect: () => ({ top: 100 }) } as unknown as HTMLElement)
+              : item === divider
+                ? ({
+                    querySelector: () => ({
+                      getBoundingClientRect: () => ({
+                        top: 400,
+                        bottom: 416,
+                        left: 0,
+                        right: 260,
+                      }),
+                    }),
+                  } as unknown as HTMLElement)
+                : item === settledHeader
+                  ? ({ getBoundingClientRect: () => ({ top: 900 }) } as unknown as HTMLElement)
+                  : null,
+        },
+        rect: { current: rects[index]! },
+      })),
+      pointerCoordinates: { x: 130, y: target.top + target.height / 2 },
+    });
+    expect(over[0]?.id).toBe("a1");
+  });
 });
 
 describe("sidebar drag projection", () => {
@@ -313,6 +416,22 @@ describe("sidebar drag projection", () => {
     expect(folderReorder.get("custom-folder:cf_two")?.y).toBe(-33);
     expect(folderReorder.get("filed")).toEqual(stationary);
     expect(folderReorder.get("a1")).toEqual(stationary);
+    const withinFolder = preview(
+      {
+        ...input,
+        items: [
+          { kind: "custom-folder", folderId: "cf_one" },
+          { kind: "custom-folder-thread", key: "filed", folderId: "cf_one" },
+          { kind: "custom-folder-thread", key: "other", folderId: "cf_one" },
+          ...inbox,
+        ],
+      },
+      "filed",
+      "other",
+    );
+    expect(withinFolder.get("other")?.y).toBe(-33);
+    expect(withinFolder.get("custom-folder:cf_one")).toEqual(stationary);
+    expect(withinFolder.get("a1")).toEqual(stationary);
   });
 
   it.each([
@@ -623,7 +742,7 @@ describe("lifted card clearance", () => {
         scrollableAncestorRects: [],
         windowRect: null,
       },
-      offset,
+      listTop + offset,
     );
 
   it("lets a drag reach folders above the pinned label", () => {
@@ -669,6 +788,26 @@ describe("lifted card clearance", () => {
   // regression: #10453 the label clamp must not swallow drags that are already below it
   it("preserves pointer movement below the label", () => {
     expect(apply(511, 36, -200).y).toBe(-200);
+  });
+
+  it("reaches the list ceiling from inside a folder", () => {
+    const transform = restrictBelowSidebarLabel(
+      {
+        transform: { ...stationary, y: -300 },
+        containerNodeRect: rect(400, 200),
+        draggingNodeRect: rect(420, 32),
+        activatorEvent: null,
+        active: null,
+        activeNodeRect: null,
+        over: null,
+        overlayNodeRect: null,
+        scrollableAncestors: [],
+        scrollableAncestorRects: [],
+        windowRect: null,
+      },
+      168,
+    );
+    expect(420 + transform.y).toBe(168);
   });
 });
 

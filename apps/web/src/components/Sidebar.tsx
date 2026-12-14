@@ -1233,6 +1233,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   const dragSensorRef = useRef<SidebarPointerSensor | null>(null);
   const contextDragKeyRef = useRef<string | null>(null);
   const draggingCustomFolderRef = useRef(false);
+  const [customFolderDragging, setCustomFolderDragging] = useState(false);
   const folderMoveRowRef = useRef<HTMLElement | null>(null);
   const dragScrollRef = useRef<{
     readonly viewport: Element;
@@ -2348,6 +2349,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     const activeKey = String(event.active.id);
     if (customFolderIdFromRowId(activeKey) !== null) {
       draggingCustomFolderRef.current = true;
+      setCustomFolderDragging(true);
       contextDragKeyRef.current = null;
       dragLabelOffsetRef.current = threadListRef.current?.getBoundingClientRect().top ?? 0;
       listMotionRef.current?.suspend();
@@ -2830,6 +2832,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   const handleCustomFolderDragCancel = () => {
     if (!draggingCustomFolderRef.current) return;
     draggingCustomFolderRef.current = false;
+    setCustomFolderDragging(false);
     resetCustomFolderDragMotion();
   };
   const handleThreadDragEnd = (event: DragEndEvent) => {
@@ -2839,6 +2842,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     if (draggedFolderId !== null) {
       const started = draggingCustomFolderRef.current;
       draggingCustomFolderRef.current = false;
+      setCustomFolderDragging(false);
       if (!started) return;
       const overFolderId =
         measuredOverId === undefined ? null : customFolderIdFromRowId(String(measuredOverId));
@@ -4092,7 +4096,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
             >
               <SidebarSortableContext
                 items={sortableItems}
-                dragging={dragState !== null}
+                dragging={dragState !== null || customFolderDragging}
                 enabled={!isContextDrag}
                 settledOrder={draggedSettledOrder}
                 settledExpanded={settledShelfExpanded}

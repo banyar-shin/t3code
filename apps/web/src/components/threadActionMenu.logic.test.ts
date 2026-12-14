@@ -146,4 +146,22 @@ describe("buildSidebarThreadMenuItems", () => {
       "delete",
     ]);
   });
+
+  it("lists display folders on the sidebar menu", () => {
+    const items = buildSidebarThreadMenuItems({
+      ...baseState,
+      confirmsDelete: false,
+      customFolders: [
+        { id: "cf_bugs", name: "Bugs", containsThread: true },
+        { id: "cf_later", name: "Later", containsThread: false },
+      ],
+    });
+    const folder = items.find((item) => item.id === "folder");
+    expect(folder?.children?.map((child) => [child.id, child.checked])).toEqual([
+      ["folder:new", undefined],
+      ["folder:cf_bugs", true],
+      ["folder:cf_later", false],
+      ["folder:remove", undefined],
+    ]);
+  });
 });

@@ -222,7 +222,12 @@ export function createSidebarCollisionDetection(
     nearest ??= closestCenter(args)[0]?.id;
     if (nearest === undefined) return [];
     if (nearest === active.id) return [{ id: nearest }];
-    return [{ id: valid(String(nearest)) ? nearest : active.id }];
+    if (valid(String(nearest))) return [{ id: nearest }];
+    // A Working row is not a drop, but it often sits closest. Keep looking for a row that is.
+    const fallback = closestCenter(args).find(
+      (collision) => collision.id !== active.id && valid(String(collision.id)),
+    );
+    return [{ id: fallback?.id ?? active.id }];
   };
 }
 

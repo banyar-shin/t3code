@@ -360,6 +360,33 @@ describe("sidebar collision detection", () => {
     });
     expect(over[0]?.id).toBe("a1");
   });
+
+  it("skips a working row and keeps the next drop", () => {
+    const items = [thread("w", "working"), thread("a1", "active"), thread("a2", "active")];
+    const { rects, activeIndex } = layout(items, "a2", "w");
+    const home = rects[activeIndex]!;
+    const overRect = rects[0]!;
+    const detect = createSidebarCollisionDetection((id) => id !== "w", { items });
+    const over = detect({
+      active: {
+        id: "a2",
+        data: { current: {} },
+        rect: { current: { initial: home, translated: overRect } },
+      },
+      collisionRect: overRect,
+      droppableRects: new Map(items.map((item, index) => [sidebarListItemId(item), rects[index]!])),
+      droppableContainers: items.map((item, index) => ({
+        id: sidebarListItemId(item),
+        key: sidebarListItemId(item),
+        disabled: false,
+        data: { current: {} },
+        node: { current: null },
+        rect: { current: rects[index]! },
+      })),
+      pointerCoordinates: null,
+    });
+    expect(over[0]?.id).toBe("a1");
+  });
 });
 
 describe("sidebar drag projection", () => {

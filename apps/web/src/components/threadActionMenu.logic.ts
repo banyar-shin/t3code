@@ -296,6 +296,40 @@ function snoozeChildren(
   ];
 }
 
+function customFolderMenuItem(
+  state: Pick<ThreadActionMenuState, "customFolders">,
+  resolve: MessageResolver,
+  withIcons: boolean,
+): ContextMenuItem<ThreadActionMenuId> {
+  const folders = state.customFolders ?? [];
+  return {
+    id: "folder",
+    label: resolve(msg("Folder")),
+    ...(withIcons ? { icon: "folder" as const } : {}),
+    children: [
+      {
+        id: "folder:new",
+        label: resolve(msg("New folder")),
+        ...(withIcons ? { icon: "folder-plus" as const } : {}),
+      },
+      ...folders.map((folder) => ({
+        id: `folder:${folder.id}` as const,
+        label: folder.name,
+        checked: folder.containsThread,
+      })),
+      ...(folders.some((folder) => folder.containsThread)
+        ? [
+            {
+              id: "folder:remove" as const,
+              label: resolve(msg("Remove from folder")),
+              separatorBefore: true,
+            },
+          ]
+        : []),
+    ],
+  };
+}
+
 /** Thread identifiers first, then workspace details. */
 function copyChildren(
   branch: string | null,
@@ -486,6 +520,7 @@ export function buildSidebarThreadMenuItems(
             },
           ]
         : []),
+      customFolderMenuItem(state, resolve, false),
       ...submenuOrSingle(
         {
           id: "organize",
@@ -581,28 +616,7 @@ export function buildThreadActionMenuItems(
             : { id: "pin" as const, label: resolve(msg("Pin thread")), icon: "pin" },
         ]
       : []),
-    {
-      id: "folder",
-      label: resolve(msg("Folder")),
-      icon: "folder",
-      children: [
-        { id: "folder:new", label: resolve(msg("New folder")), icon: "folder-plus" },
-        ...(state.customFolders ?? []).map((folder) => ({
-          id: `folder:${folder.id}` as const,
-          label: folder.name,
-          checked: folder.containsThread,
-        })),
-        ...((state.customFolders ?? []).some((folder) => folder.containsThread)
-          ? [
-              {
-                id: "folder:remove" as const,
-                label: resolve(msg("Remove from folder")),
-                separatorBefore: true,
-              },
-            ]
-          : []),
-      ],
-    },
+    customFolderMenuItem(state, resolve, true),
     ...(state.supports.settlement
       ? [
           state.isSettled

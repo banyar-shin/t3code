@@ -221,14 +221,44 @@ export function createSidebarCollisionDetection(
     }
     nearest ??= closestCenter(args)[0]?.id;
     if (nearest === undefined) return [];
-    if (nearest === active.id) return [{ id: nearest }];
-    if (valid(String(nearest))) return [{ id: nearest }];
-    // A Working row is not a drop, but it often sits closest. Keep looking for a row that is.
-    const fallback = closestCenter(args).find(
-      (collision) => collision.id !== active.id && valid(String(collision.id)),
-    );
-    return [{ id: fallback?.id ?? active.id }];
+    if (nearest === active.id || valid(String(nearest))) return [{ id: nearest }];
+    // A Working row is not a drop. Staying on the dragged row beats jumping to a far one.
+    return [{ id: active.id }];
   };
+}
+
+export function sidebarDropTargetId(
+  activeId: string,
+  collisionId: string | null,
+  pointerId: string | null,
+  pointerIsFolder: boolean,
+): string | null {
+  if (
+    pointerId !== null &&
+    pointerId !== activeId &&
+    (collisionId === null || collisionId === activeId || pointerIsFolder)
+  ) {
+    return pointerId;
+  }
+  return collisionId === null || collisionId === activeId ? null : collisionId;
+}
+
+export function sidebarDropIdUnderPointer(
+  point: { x: number; y: number },
+  activeId: string,
+  accept: (id: string) => boolean,
+): string | null {
+  const elements = document.elementsFromPoint(point.x, point.y);
+  const seen = new Set<Element>();
+  for (const element of elements) {
+    const row = element.closest<HTMLElement>("[data-thread-item], [data-sidebar-row]");
+    if (row === null || seen.has(row)) continue;
+    seen.add(row);
+    const id = row.dataset.threadItem ?? row.dataset.sidebarRow ?? null;
+    if (id === null || id === activeId || !accept(id)) continue;
+    return id;
+  }
+  return null;
 }
 
 function isCustomFolderDragItem(item: SidebarListItem): boolean {

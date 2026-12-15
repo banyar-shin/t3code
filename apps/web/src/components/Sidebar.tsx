@@ -245,6 +245,8 @@ import {
   createSidebarSortingStrategy,
   restrictBelowSidebarLabel,
   sidebarDragCeilingOffset,
+  sidebarDropIdUnderPointer,
+  sidebarDropTargetId,
   restrictCarriedRowsToScrollContent,
 } from "./Sidebar.drag";
 import { SidebarPointerSensor } from "./Sidebar.pointer";
@@ -1231,6 +1233,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     readonly reach: number;
   } | null>(null);
   const dragSensorRef = useRef<SidebarPointerSensor | null>(null);
+  const dragPointerRef = useRef<{ x: number; y: number } | null>(null);
   const contextDragKeyRef = useRef<string | null>(null);
   const draggingCustomFolderRef = useRef(false);
   const [customFolderDragging, setCustomFolderDragging] = useState(false);
@@ -2136,6 +2139,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     if (scroll.viewport.scrollTop !== scroll.top) scroll.viewport.scrollTop = scroll.top;
   };
   const moveThreadContextDrag = (point: { x: number; y: number }) => {
+    dragPointerRef.current = point;
     if (draggingCustomFolderRef.current) return false;
     // Search results cannot reorder, so their context preview starts inside the list.
     const contextDrag = searchResultsListRef.current !== null || pointerOutsideThreadList(point);
@@ -2178,6 +2182,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     return true;
   };
   const dropThreadContextDrag = (point: { x: number; y: number }) => {
+    dragPointerRef.current = point;
     if (draggingCustomFolderRef.current) return false;
     const folderMove = resolveFolderMove(point);
     if (folderMove) {
@@ -2830,6 +2835,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     listMotionRef.current?.update(false);
   };
   const handleCustomFolderDragCancel = () => {
+    dragPointerRef.current = null;
     if (!draggingCustomFolderRef.current) return;
     draggingCustomFolderRef.current = false;
     setCustomFolderDragging(false);
@@ -2837,15 +2843,31 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   };
   const handleThreadDragEnd = (event: DragEndEvent) => {
     const activeId = String(event.active.id);
-    const measuredOverId = event.collisions?.[0]?.id ?? event.over?.id;
+    const collisionId = event.collisions?.[0]?.id ?? event.over?.id;
+    const collisionKey = collisionId === undefined ? null : String(collisionId);
+    const release = dragPointerRef.current;
+    dragPointerRef.current = null;
+    const folders = useUiStateStore.getState().customFolders;
     const draggedFolderId = customFolderIdFromRowId(activeId);
+    const sortableIds = new Set(sortableItems.map(sidebarListItemId));
+    const pointerId =
+      release === null
+        ? null
+        : sidebarDropIdUnderPointer(release, activeId, (id) =>
+            draggedFolderId !== null ? customFolderIdFromRowId(id) !== null : sortableIds.has(id),
+          );
+    const pointerIsFolder =
+      pointerId !== null &&
+      (draggedFolderId !== null
+        ? customFolderIdFromRowId(pointerId) !== null
+        : resolveCustomFolderThreadDrop(folders, pointerId) !== null);
+    const measuredOverId = sidebarDropTargetId(activeId, collisionKey, pointerId, pointerIsFolder);
     if (draggedFolderId !== null) {
       const started = draggingCustomFolderRef.current;
       draggingCustomFolderRef.current = false;
       setCustomFolderDragging(false);
       if (!started) return;
-      const overFolderId =
-        measuredOverId === undefined ? null : customFolderIdFromRowId(String(measuredOverId));
+      const overFolderId = measuredOverId === null ? null : customFolderIdFromRowId(measuredOverId);
       const beforeId =
         overFolderId === null
           ? undefined
@@ -2861,12 +2883,9 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       useUiStateStore.getState().reorderCustomFolders(draggedFolderId, beforeId);
       return;
     }
-    const earlyOverId = measuredOverId === undefined ? null : String(measuredOverId);
+    const earlyOverId = measuredOverId;
     if (earlyOverId !== null) {
-      const placement = resolveCustomFolderThreadDrop(
-        useUiStateStore.getState().customFolders,
-        earlyOverId,
-      );
+      const placement = resolveCustomFolderThreadDrop(folders, earlyOverId);
       if (placement !== null) {
         useUiStateStore
           .getState()
@@ -2874,10 +2893,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
         return;
       }
     }
-    const homeBeforeSectionMove = customFolderThreadPlacement(
-      useUiStateStore.getState().customFolders,
-      activeId,
-    );
+    const homeBeforeSectionMove = customFolderThreadPlacement(folders, activeId);
     // Project groups have no section drop. Leaving a folder still returns the thread to its group.
     if (projectFolders !== null) {
       if (homeBeforeSectionMove !== null && earlyOverId !== null && earlyOverId !== activeId) {
@@ -2887,8 +2903,17 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     }
     // dnd-kit publishes `over` in an effect, one commit behind the measured collisions.
     const overId = measuredOverId;
-    const planned = overId === undefined ? null : planDrop(String(event.active.id), String(overId));
-    if (planned === null) return;
+    const planned = overId === null ? null : planDrop(activeId, overId);
+    if (planned === null) {
+      if (
+        homeBeforeSectionMove !== null &&
+        overId !== null &&
+        resolveCustomFolderThreadDrop(folders, overId)?.folderId !== homeBeforeSectionMove.folderId
+      ) {
+        useUiStateStore.getState().removeThreadFromCustomFolders(activeId);
+      }
+      return;
+    }
     const { plan, target, thread: activeThread, group } = planned;
     const activeKey = threadShellKey(activeThread);
     const threadRef = scopeThreadRef(activeThread.environmentId, activeThread.id);

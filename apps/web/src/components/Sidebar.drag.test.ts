@@ -6,6 +6,7 @@ import {
   createSidebarSortingStrategy,
   restrictBelowSidebarLabel,
   sidebarDragCeilingOffset,
+  sidebarDropTargetId,
   restrictCarriedRowsToScrollContent,
 } from "./Sidebar.drag";
 import {
@@ -361,7 +362,7 @@ describe("sidebar collision detection", () => {
     expect(over[0]?.id).toBe("a1");
   });
 
-  it("skips a working row and keeps the next drop", () => {
+  it("stays on the dragged row when the closest row cannot take the drop", () => {
     const items = [thread("w", "working"), thread("a1", "active"), thread("a2", "active")];
     const { rects, activeIndex } = layout(items, "a2", "w");
     const home = rects[activeIndex]!;
@@ -385,7 +386,21 @@ describe("sidebar collision detection", () => {
       })),
       pointerCoordinates: null,
     });
-    expect(over[0]?.id).toBe("a1");
+    expect(over[0]?.id).toBe("a2");
+  });
+});
+
+describe("sidebar drop target", () => {
+  it("uses the pointer when the collision is the dragged row", () => {
+    expect(sidebarDropTargetId("a", "a", "b", false)).toBe("b");
+    expect(sidebarDropTargetId("a", "a", null, false)).toBeNull();
+  });
+
+  it("keeps a measured row unless the pointer is on a folder", () => {
+    expect(sidebarDropTargetId("a", "b", "c", false)).toBe("b");
+    expect(sidebarDropTargetId("a", "b", "custom-folder:cf_one", true)).toBe(
+      "custom-folder:cf_one",
+    );
   });
 });
 
